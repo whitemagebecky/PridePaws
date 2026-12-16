@@ -24,21 +24,18 @@ https://raw.githubusercontent.com/whitemagebecky/PridePaws/main/pridepaws.json
 
 Pride Paws is independently distributed and is not available through the official Dalamud plugin repository.
 
-## Building from Source
-
 ### Prerequisites
 
 - FINAL FANTASY XIV with XIVLauncher and Dalamud installed.
 - .NET 10 SDK.
 - A compatible C# development environment, such as Visual Studio.
 
-### Building
+## Building from Source
 
-1. Clone this repository.
-2. Open `PridePaws.slnx`.
-3. Build the solution.
-4. Locate the compiled plugin in `PPPlugin/bin/x64/Debug/` or the corresponding Release directory.
-5. Add `PridePaws.dll` to your Dalamud Dev Plugin Locations to test it in-game.
+Pride Paws requires the .NET 10 SDK and a compatible
+Dalamud development environment.
+
+Build using `PridePaws.slnx`.
 
 ## Feedback and Contributions
 
