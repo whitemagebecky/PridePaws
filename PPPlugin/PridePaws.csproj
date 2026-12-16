@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+  <PropertyGroup>
+    <Version>1.2.2.3</Version>
+    <!-- Manifest fields (see https://github.com/goatcorp/DalamudPackager/blob/827d88dc/DalamudPackager/DalamudPackager.cs#L420) -->
+    <Author>WhiteMageBecky</Author>
+    <Name>Pride Paws</Name>
+    <Punchline>Leave a little pride wherever you go.</Punchline>
+    <Description>Leave fading, pride-colored animal footprints on your minimap and map as you explore Eorzea.</Description>
+    <Tags>map;minimap;cosmetic</Tags>
+    <IconUrl>https://pridepaws.sunflowerlab.duckdns.org/Icon.png</IconUrl>
+  </PropertyGroup>
+    <ItemGroup>
+        <Content Include="PawPrints\*.png">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </Content>
+    </ItemGroup>
+</Project>
