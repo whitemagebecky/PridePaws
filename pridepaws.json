@@ -1,0 +1,27 @@
+[
+  {
+    "Author": "WhiteMageBecky",
+    "Name": "Pride Paws",
+    "InternalName": "PridePaws",
+    "AssemblyVersion": "2.0.0.0",
+    "Description": "Leave fading, pride-colored animal paw prints on your minimap and map as you explore Eorzea.",
+    "ApplicableVersion": "any",
+    "Tags": [
+      "map",
+      "minimap",
+      "cosmetic"
+    ],
+    "DalamudApiLevel": 15,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "LoadPriority": 0,
+    "Punchline": "Leave a little pride wherever you go.",
+    "AcceptsFeedback": true,
+    "IsHide": false,
+    "IsTestingExclusive": false,
+    "DownloadLinkInstall": "https://github.com/whitemagebecky/PridePaws/releases/download/v2.0.0.0/latest.zip",
+    "DownloadLinkUpdate": "https://github.com/whitemagebecky/PridePaws/releases/download/v2.0.0.0/latest.zip",
+    "IconUrl": "https://raw.githubusercontent.com/whitemagebecky/PridePaws/main/Icon.png"
+  }
+]
