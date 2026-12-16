@@ -17,7 +17,7 @@ Pride Paws is a cosmetic Dalamud plugin for FINAL FANTASY XIV that leaves fading
 1. Open Dalamud Settings using `/xlsettings`.
 2. Navigate to the Experimental tab.
 3. Add the following URL to your Custom Plugin Repositories:
-https://raw.githubusercontent.com/whitemagebecky/PridePaws/main/repo.json
+https://raw.githubusercontent.com/whitemagebecky/PridePaws/main/pridepaws.json
 4. Save your settings.
 5. Open the Dalamud Plugin Installer using `/xlplugins`.
 6. Search for Pride Paws and install it.
