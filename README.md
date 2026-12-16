@@ -51,7 +51,7 @@ Feedback regarding native UI integration, unmanaged memory management, and textu
 
 - [Dalamud](https://github.com/goatcorp/Dalamud) — Plugin framework.
 - [SamplePlugin](https://github.com/goatcorp/SamplePlugin) — Initial project template.
-- KamiToolKit — Technical reference for native UI node management, texture handling, and rendering integration.
+- [KamiToolKit](https://github.com/MidoriKami/KamiToolKit) by MidoriKami and contributors — Technical reference for native UI node management, texture handling, and rendering integration.
 
 ## AI-Assisted Development
 
@@ -61,4 +61,4 @@ Pride Paws was developed with AI assistance, including implementation, debugging
 
 Copyright (C) 2026 WhiteMageBecky
 
-Pride Paws is licensed under the GNU Affero General Public License v3.0. See [LICENSE.md](LICENSE.md) for details.
+Pride Paws, including its original artwork, is licensed under the GNU Affero General Public License v3.0. See [LICENSE.md](LICENSE.md) for details.
