@@ -2,15 +2,15 @@
 
 **Leave a little pride wherever you go.**
 
-Pride Paws is a cosmetic Dalamud plugin for FINAL FANTASY XIV that leaves fading, pride-colored animal footprints on your minimap and world map as you explore Eorzea.
+Pride Paws is a cosmetic Dalamud plugin for FINAL FANTASY XIV that leaves fading, pride-colored animal paw prints on your minimap and world map as you explore Eorzea.
 
 ## Features
 
-- Puppy, kitty, and rabbit pawprints.
+- Puppy, kitty, and rabbit paw prints.
 - Multiple LGBTQ+ pride color palettes.
-- Adjustable pawprint size, duration, and placement interval.
+- Adjustable paw print size, duration, and placement interval.
 - Independent minimap and world map settings.
-- Alternating pawprints that gradually fade over time.
+- Alternating paw prints that gradually fade over time.
 
 ## Installation
 
