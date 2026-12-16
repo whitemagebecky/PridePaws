@@ -6,17 +6,9 @@ using Dalamud.Interface.Windowing;
 
 namespace PridePaws.Windows;
 
-/// <summary>
-/// The settings window. Changes apply to the live configuration immediately
-/// Can edit the following: paw print duration it is shown, 
-/// interval at which it is drawn,
-/// minimap pawprint scale,
-/// map pawprint scale,
-/// paws on minimap,
-/// paws on map,
-/// the type of animal(puppy, kitty, and rabbit),
-/// the color palette(too many to list)
-/// </summary>
+// Settings window for Pride Paws.
+// Changes are applied to the live configuration immediately
+// and saved when the user finishes editing a setting.
 public class ConfigWindow : Window, IDisposable
 {
     private readonly Configuration configuration;
@@ -33,6 +25,7 @@ public class ConfigWindow : Window, IDisposable
         configuration = plugin.Configuration;
     }
 
+    // No resources currently require explicit disposal.
     public void Dispose() { }
 
     public override void Draw()
@@ -84,10 +77,8 @@ public class ConfigWindow : Window, IDisposable
         }
     }
 
-    /// <summary>
-    /// A float slider. The new value is applied to the configuration while
-    /// dragging, but saved to disk only once, when the user lets go.
-    /// </summary>
+    // A float slider. The new value is applied to the configuration while dragging, but saved to disk only once, when the user lets go.
+
     private void DrawFloatSlider(string label, float current, float min, float max, string format, Action<float> apply)
     {
         float value = current;
@@ -103,7 +94,7 @@ public class ConfigWindow : Window, IDisposable
         }
     }
 
-    /// <summary>A drop-down list of strings; saves as soon as an entry is picked.</summary>
+    // A drop-down list of strings; saves as soon as an entry is picked
     private void DrawCombo(string label, string current, IEnumerable<string> options, Action<string> apply)
     {
         if (!ImGui.BeginCombo(label, current))
@@ -130,7 +121,7 @@ public class ConfigWindow : Window, IDisposable
         ImGui.EndCombo();
     }
 
-    /// <summary>A checkbox; saves as soon as it is toggled.</summary>
+    // A checkbox; saves as soon as it is toggled
     private void DrawCheckbox(string label, bool current, Action<bool> apply)
     {
         bool value = current;

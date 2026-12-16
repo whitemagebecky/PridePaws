@@ -9,14 +9,9 @@ using System;
 
 namespace PridePaws;
 
-/// <summary>
-/// Plugin entry point. Dalamud constructs this class when the plugin loads
-/// and calls <see cref="Dispose"/> when it unloads.
-///
-/// Rule of thumb for this file: everything subscribed to in the constructor
-/// must be unsubscribed in Dispose. A handler left registered after unload
-/// points at code that no longer exists, which crashes the game.
-/// </summary>
+// Plugin entry point. Dalamud constructs this class on load
+// and calls Dispose when the plugin unloads.
+// All registered handlers and listeners must be removed during disposal.
 public sealed class Plugin : IDalamudPlugin
 {
     [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
@@ -91,8 +86,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         try
         {
-            // Step 1: stop every source of new work, so nothing can call into
-            // us while we tear down.
+            // Step 1: Unsubscribe from managed events and remove the chat command.
             Framework.Update -= UpdatePawPrints;
             ClientState.TerritoryChanged -= OnTerritoryChanged;
             PluginInterface.UiBuilder.Draw -= WindowSystem.Draw;
@@ -100,20 +94,15 @@ public sealed class Plugin : IDalamudPlugin
             PluginInterface.UiBuilder.OpenMainUi -= ToggleConfigUi;
             CommandManager.RemoveHandler(CommandName);
 
-            // Step 2: native cleanup. Touching game UI memory is only safe on
-            // the framework thread, so run it there and WAIT for it to finish.
-            // Unloading before it completes would leave our nodes attached to
-            // the game's UI. A failure is logged and does not stop the rest of
-            // the shutdown.
+            // Step 2: Perform native UI cleanup on the framework thread.
+            // Wait for cleanup to complete before continuing with disposal.
             try
             {
                 Framework.RunOnFrameworkThread(() =>
                 {
                     try
                     {
-                        // Listeners go first and independently, so a failure
-                        // while freeing nodes can never leave a listener
-                        // registered to a dead plugin.
+                        // Listeners go first and independently, so a failure while freeing nodes can never leave a listener registered to a dead plugin.
                         AddonLifecycle.UnregisterListener(renderer.OnMapSetup);
                         AddonLifecycle.UnregisterListener(renderer.OnMapUpdate);
                         AddonLifecycle.UnregisterListener(renderer.OnMapFinalize);
@@ -133,20 +122,18 @@ public sealed class Plugin : IDalamudPlugin
         }
         finally
         {
-            // Step 3: managed cleanup always runs.
+            // Step 3: Clear managed state and dispose of the settings window.
             pawPrintTracker.Clear();
             WindowSystem.RemoveAllWindows();
             ConfigWindow.Dispose();
         }
     }
 
-    /// <summary>Clears all prints when the player changes zone.</summary>
+    // Clears all prints when the player changes zone
     private void OnTerritoryChanged(uint territoryId)
     {
-        // The renderer frees native nodes, so this must run on the framework
-        // thread. RunOnFrameworkThread runs the action right away if we are
-        // already on it. (TODO(verify): which thread raises TerritoryChanged
-        // in your Dalamud API version.)
+        // Schedule cleanup on the framework thread because the renderer
+        // accesses native game UI memory.
         _ = Framework.RunOnFrameworkThread(() =>
         {
             try
@@ -160,29 +147,26 @@ public sealed class Plugin : IDalamudPlugin
         });
     }
 
-    /// <summary>Runs every framework tick: feeds the player's state to the tracker.</summary>
+    // Updates the tracker with the player's state every framework tick.
     private void UpdatePawPrints(IFramework framework)
     {
         var player = ObjectTable.LocalPlayer;
 
-        // No local player (login screen, loading screen, between zones):
-        // remove everything. Both Clear() calls return immediately when there
-        // is nothing to clear, so doing this every frame is cheap.
+        // Clear the trail when no local player is available.
         if (player == null)
         {
             ClearAll();
             return;
         }
 
-        // Clamp the user's values to the supported ranges. The tracker never
-        // sees a duration or interval that could divide by zero or run away.
+        // Restrict duration and interval to their supported configuration ranges.
         pawPrintTracker.Duration = Math.Clamp(Configuration.Duration, Configuration.MinDuration, Configuration.MaxDuration);
         pawPrintTracker.Interval = Math.Clamp(Configuration.Interval, Configuration.MinInterval, Configuration.MaxInterval);
 
         pawPrintTracker.Update(player.Position, player.Rotation);
     }
 
-    /// <summary>Removes every native node and forgets every tracked print.</summary>
+    // Clears rendered nodes before resetting the managed tracker.
     private void ClearAll()
     {
         renderer.Clear();

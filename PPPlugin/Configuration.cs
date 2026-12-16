@@ -3,11 +3,9 @@ using System;
 
 namespace PridePaws;
 
-/// <summary>
-/// User settings, serialized to JSON by Dalamud (Newtonsoft.Json) whenever
-/// <see cref="Save"/> is called. Only public instance properties are saved;
-/// constants are static, so the serializer ignores them.
-/// </summary>
+// User settings, serialized to JSON by Dalamud (Newtonsoft.Json) whenever
+// <see cref="Save"/> is called. Only public instance properties are saved;
+// constants are static, so the serializer ignores them.
 [Serializable]
 public class Configuration : IPluginConfiguration
 {
@@ -59,12 +57,6 @@ public class Configuration : IPluginConfiguration
     // default to true anyway, so the worst case is the default.
     public bool MapEnabled { get; set; } = true;
     public bool MinimapEnabled { get; set; } = true;
-
-    // Note: IsConfigWindowMovable and SomePropertyToBeSavedAndWithADefault
-    // (sample-template leftovers nothing used) were removed. Saved files that
-    // still contain them are fine; unknown JSON members are ignored on load.
-
-    /// <summary>Puts every setting back to its default. Call <see cref="Save"/> afterwards.</summary>
     public void ResetToDefaults()
     {
         MinimapScale = DefaultMinimapScale;
@@ -76,8 +68,6 @@ public class Configuration : IPluginConfiguration
         MapEnabled = true;
         MinimapEnabled = true;
     }
-
-    /// <summary>Writes the current settings to disk.</summary>
     public void Save()
     {
         Plugin.PluginInterface.SavePluginConfig(this);

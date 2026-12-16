@@ -12,14 +12,10 @@ using FFXIVClientStructs.FFXIV.Component.GUI;
 
 namespace PridePaws;
 
-/// Draws the paw print trail on the game's full map (AreaMap) and minimap
-/// (_NaviMap) by creating native game UI nodes and attaching them to those
-/// addons.
+// Draws the paw print trail on the game's full map (AreaMap) and minimap (_NaviMap) by creating native game UI nodes and attaching them to those addons.
 internal sealed unsafe class PawPrintRenderer
 {
-    // ------------------------------------------------------------------
     // Addon names and node IDs
-    // ------------------------------------------------------------------
     internal const string AreaMapAddonName = "AreaMap";
     internal const string NaviMapAddonName = "_NaviMap";
 
@@ -44,8 +40,6 @@ internal sealed unsafe class PawPrintRenderer
     // Bit 0 of AtkResNode.DrawFlags ("IsDirty"): makes the game re-evaluate the
     // node on its next update. Named after KamiToolKit's DrawFlags.IsDirty.
     private const uint DrawFlagIsDirty = 0x1;
-
-    // Need to reference/call
     private readonly Configuration configuration;
     private readonly PawPrintTracker tracker;
 
@@ -60,7 +54,7 @@ internal sealed unsafe class PawPrintRenderer
     private nint canvasOwnerAddress = 0; // address of the AreaMap addon the canvas belongs to
 
 
-    // One Trail per addon. Each addon owns its own set of visual nodes.
+    // One Trail for AreaMap and one for _NaviMap. Each addon contains its own set of visual nodes.
     // Both trails are drawn from the same managed list of prints (tracker.PawPrints)
     private sealed class Trail
     {
@@ -73,8 +67,8 @@ internal sealed unsafe class PawPrintRenderer
         // Name used to look the addon up again at cleanup time
         public readonly string AddonName;
 
-        // True for the area map. Map nodes are also registered in the addon's object list so the addon manager knows about them
-        // Minimap nodes live in an existing parent's child chain and are not.
+        // True for the map. Map nodes are also registered in the addon's object list so the addon manager knows about them
+        // Minimap nodes live in an existing parent's child chain.
         public readonly bool IsAreaMap;
 
         // Print Sequence -> address of the AtkImageNode we created for it
@@ -96,7 +90,7 @@ internal sealed unsafe class PawPrintRenderer
     private readonly Trail mapTrail = new(AreaMapAddonName, isAreaMap: true);
     private readonly Trail minimapTrail = new(NaviMapAddonName, isAreaMap: false);
 
-    // Scratch collections reused every frame so Render() does not allocate managed garbage 60 times a second. 
+    // Scratch collections reused every frame 
     private readonly HashSet<int> activeSequences = new();
     private readonly List<int> expiredSequences = new();
 
@@ -105,10 +99,6 @@ internal sealed unsafe class PawPrintRenderer
         this.configuration = configuration;
         this.tracker = tracker;
     }
-
-    // ==================================================================
-    // Addon lifecycle handlers (registered in Plugin)
-    // ==================================================================
 
     // AreaMap is built. Make nodes
     public void OnMapSetup(AddonEvent type, AddonArgs args)
@@ -131,23 +121,19 @@ internal sealed unsafe class PawPrintRenderer
     // Registered for BOTH PreHide and PreFinalize of _NaviMap. In both cases we remove our nodes so none are left in an addon that is going away.
     public void OnMinimapRelease(AddonEvent type, AddonArgs args) => ClearTrail(minimapTrail);
 
-    /// Removes and frees every native node this renderer owns
+    // Removes and frees every native node this renderer owns
     public void Clear()
     {
         ClearMapOverlay();
         ClearTrail(minimapTrail);
     }
 
-    // ==================================================================
-    // Full map
-    // ==================================================================
 
-    /// <summary>Per-frame update for the full map (registered on PreUpdate).</summary>
+    // Per-frame update for the full map
     public void OnMapUpdate(AddonEvent type, AddonArgs args)
     {
-        // When the feature is off, free everything instead of keeping hidden
-        // nodes alive, to match the minimap behavior. ClearMapOverlay returns
-        // immediately when there is nothing to clear, so this is cheap.
+        // When the feature is off, free everything instead of keeping hidden nodes alive, to match the minimap behavior.
+        // ClearMapOverlay returns immediately when there is nothing to clear
         if (!configuration.MapEnabled)
         {
             ClearMapOverlay();
@@ -179,9 +165,8 @@ internal sealed unsafe class PawPrintRenderer
         var mapComponent = areaMap->ComponentMap;
         var playerPin = (AtkResNode*)areaMap->PlayerPin;
 
-        // Hide the overlay if anything we depend on is missing, or if the
+        // Hide the canvas if anything we depend on is missing, or if the
         // player is looking at a different map than the one they are on
-        // (prints only make sense on the current map).
         if (agent == null ||
             player == null ||
             playerPin == null ||
@@ -202,8 +187,6 @@ internal sealed unsafe class PawPrintRenderer
         canvasNode->SetPositionFloat(mapComponentNode->X, mapComponentNode->Y);
 
         // Find where the player's pin is in the canvas's coordinate space.
-        // Each ancestor of the pin (up to the canvas's parent) may have its
-        // own position, scale and origin, so apply them one level at a time.
         Vector2 center = new(playerPin->Width / 2f, playerPin->Height / 2f);
 
         var currentNode = playerPin;
@@ -217,8 +200,7 @@ internal sealed unsafe class PawPrintRenderer
             currentNode = currentNode->ParentNode;
         }
 
-        // If we walked off the top of the tree without meeting the canvas's
-        // parent, the pin and the canvas do not share a coordinate space.
+        // Hide the canvas if the expected shared parent cannot be found.
         if (currentNode == null)
         {
             canvasNode->ToggleVisibility(false);
@@ -229,11 +211,10 @@ internal sealed unsafe class PawPrintRenderer
         // subtract the canvas position to make them canvas-local.
         center -= new Vector2(canvasNode->X, canvasNode->Y);
 
-        // World units (yalms) -> map pixels.
+        // World units -> map pixels.
         float factor = agent->CurrentMapSizeFactorFloat * areaMap->MarkerPositionScaling;
 
-        // Clamp the user's scale so a bad config value (0 or negative) cannot
-        // collapse or flip the prints.
+        // Clamp the user's scale so a bad config value (0 or negative) cannot collapse or flip the prints.
         float scale = Math.Clamp(configuration.MapScale, Configuration.MinMapScale, Configuration.MaxMapScale);
         float size = BasePawPrintSize * scale;
 
@@ -253,12 +234,8 @@ internal sealed unsafe class PawPrintRenderer
         canvasNode->ToggleVisibility(true);
     }
 
-    /// <summary>
-    /// Creates the clipping canvas and the overlay inside AreaMap, if they do
-    /// not already exist for this AreaMap instance. Returns true when both are
-    /// ready to use. On any failure everything that was built is rolled back,
-    /// so the fields never describe a half-built state.
-    /// </summary>
+    // Creates the clipping canvas for the current AreaMap instance if it does not already exist.
+    // returns True if the canvas is ready to use
     private bool EnsureMapCanvas(AddonAreaMap* areaMapAddress)
     {
         if (canvasNode != null)
@@ -268,8 +245,7 @@ internal sealed unsafe class PawPrintRenderer
                 return true;
             }
 
-            // Stale state (for example, the addon was recreated at another
-            // address). Clear it before rebuilding.
+            // Stale state (for example, the addon was recreated at another address). Clear it before rebuilding.
             ClearMapOverlay();
         }
 
@@ -291,21 +267,15 @@ internal sealed unsafe class PawPrintRenderer
             return false;
         }
 
-        // Build into locals first. The fields are only assigned once the nodes
-        // are really attached, so a failure cannot leave them half-set.
+        // Build into locals first. The fields are only assigned once the nodes are really attached, so a failure cannot leave them half-set.
         var newCanvas = uiMemorySpace->Create<AtkResNode>();
 
         if (newCanvas == null)
         {
-            if (newCanvas != null)
-            {
-                newCanvas->Destroy(true);
-            }
             return false;
         }
 
-        // The canvas clips its children to its own bounds, so prints near the
-        // map edge do not spill outside the viewport.
+        // The canvas clips its children to its own bounds, so prints near the map edge do not spill outside the viewport.
         newCanvas->NodeId = CanvasNodeId;
         newCanvas->Type = NodeType.Res;
         newCanvas->NodeFlags = NodeFlags.Clip | NodeFlags.Visible;
@@ -313,17 +283,14 @@ internal sealed unsafe class PawPrintRenderer
         newCanvas->SetScale(1f, 1f);
         newCanvas->ToggleVisibility(false); // stays hidden until OnMapUpdate positions it
 
-        // Register the canvas in the addon's object list BEFORE linking it into
-        // the node tree, so the addon manager already knows about it.
+        // Register the canvas in the addon's object list BEFORE linking it into the node tree, so the addon manager already knows about it.
         if (!RegisterInObjectList(addon, newCanvas))
         {
             newCanvas->Destroy(true);
             return false;
         }
 
-        // Link the canvas into the tree just BEFORE the game's map node (53), as
-        // its sibling, so it draws together with the map but is not inside the
-        // map's own internal node list.
+        // Link the canvas into the tree just BEFORE the game's map node (53), as its sibling, so it draws together with the map
         var canvasParentNode = targetNode->ParentNode;
         newCanvas->ParentNode = canvasParentNode;
         newCanvas->NextSiblingNode = targetNode;
@@ -337,8 +304,7 @@ internal sealed unsafe class PawPrintRenderer
         targetNode->PrevSiblingNode = newCanvas;
         AddChildCount(canvasParentNode);
 
-        // From here on the canvas is part of the game's tree, so record it in
-        // the fields. ClearMapOverlay() can then undo it correctly.
+        // From here on the canvas is part of the game's tree, so record it in the fields. ClearMapOverlay() can then undo it correctly.
         canvasNode = newCanvas;
         canvasOwnerAddress = (nint)areaMapAddress;
 
@@ -347,14 +313,10 @@ internal sealed unsafe class PawPrintRenderer
         return true;
     }
 
-    /// <summary>
-    /// Removes the paw prints, the overlay and the canvas from AreaMap and
-    /// frees them, then resets all map state. Safe to call at any time, even
-    /// if nothing was built.
-    /// </summary>
+    // Removes the paw prints and the canvas from AreaMap and frees them, then resets all map state.
     private void ClearMapOverlay()
     {
-        // Nothing was ever built (or it was already cleared). Nothing to free.
+        // Nothing was ever built (or it was already cleared)
         if (canvasNode == null)
         {
             ResetTrailState(mapTrail);
@@ -364,27 +326,19 @@ internal sealed unsafe class PawPrintRenderer
 
         var handle = Plugin.GameGui.GetAddonByName(AreaMapAddonName, 1);
 
-        // Only touch the nodes if the SAME AreaMap instance is still alive.
-        // If it is gone, or is a new instance at another address, our pointers
-        // refer to memory the game may already have released, and following
-        // them could crash. In that case we only forget the pointers.
-        // (The nodes were registered in the old addon's object list, so the
-        // game most likely owns and frees them with the addon. Verify.)
+        // Only access native nodes if the original AreaMap instance is still present. Otherwise, the pointers may reference
+        // memory that has already been freed by the game.
         if (canvasNode != null && !handle.IsNull && (nint)handle.Address == canvasOwnerAddress)
         {
             var addon = (AtkUnitBase*)handle.Address;
 
-            // 1. Paw prints first: they are children of the overlay.
+            // Paw prints first: they are children of the canvas.
             ClearTrail(mapTrail);
 
-
-            // The canvas is always linked into the tree whenever canvasNode is
-            // set (the field is only assigned after linking), so detach it
-            // unconditionally.
+            // The canvas is always linked into the tree whenever canvasNode is set, so detach it unconditionally.
             DetachNode(canvasNode, addon, isAreaMap: true);
 
-            // 2. Tell the game the tree changed, so its cached draw list no
-            //    longer references nodes we are about to free.
+            // Tell the game the tree changed, so its cached draw list no longer references nodes we are about to free.
             RefreshNodeLists(addon, null, isAreaMap: true);
 
             canvasNode->Destroy(true);
@@ -399,11 +353,7 @@ internal sealed unsafe class PawPrintRenderer
         ResetTrailState(mapTrail);
     }
 
-    // ==================================================================
-    // Minimap
-    // ==================================================================
-
-    /// <summary>Per-frame update for the minimap (registered on PreDraw).</summary>
+    // Per-frame update for the minimap
     public void OnMinimapDraw(AddonEvent type, AddonArgs args)
     {
         var handle = Plugin.GameGui.GetAddonByName(NaviMapAddonName, 1);
@@ -420,8 +370,7 @@ internal sealed unsafe class PawPrintRenderer
         var player = Plugin.ObjectTable.LocalPlayer;
         var agent = AgentMap.Instance();
 
-        // If the feature is off or anything we need is missing, remove our
-        // nodes so none linger in the minimap.
+        // If the feature is off or anything we need is missing, remove our nodes so none linger in the minimap.
         if (!configuration.MinimapEnabled ||
             !addon->IsVisible ||
             background == null ||
@@ -446,8 +395,7 @@ internal sealed unsafe class PawPrintRenderer
             background->X + background->Width / 2f - parent->X,
             background->Y + background->Height / 2f - parent->Y);
 
-        // Divide by the addon's scale so prints stay the same on-screen size
-        // when the player changes the HUD scale.
+        // Divide by the addon's scale so prints stay the same on-screen size when the player changes the HUD scale.
         float scale = Math.Clamp(configuration.MinimapScale, Configuration.MinMinimapScale, Configuration.MaxMinimapScale);
         float size = BasePawPrintSize * scale / addon->Scale;
 
@@ -463,36 +411,35 @@ internal sealed unsafe class PawPrintRenderer
             center,
             player.Position,
             zoom * agent->CurrentMapSizeFactorFloat,
-            rotation: 0f, // TODO(verify): does the minimap rotate with the camera? If so, pass that angle.
+            rotation: 0f,
             size,
             radius);
     }
+
 
     // ==================================================================
     // Shared trail rendering
     // ==================================================================
 
     /// <summary>
-    /// Synchronizes the native nodes in <paramref name="trail"/> with
-    /// tracker.PawPrints: creates nodes for new prints, updates the position,
-    /// size, color and fade of existing ones, and removes nodes whose print
-    /// expired. The map-specific callers supply coordinates, zoom and
-    /// clipping; this method owns all node creation, update and removal.
+    /// Synchronizes native pawprint nodes with the tracker.
+    /// Creates new nodes, updates existing nodes, and removes expired nodes.
+    /// Map-specific positioning, scaling, and clipping are supplied by the caller.
     /// </summary>
-    /// <param name="trail">Which set of nodes to update.</param>
-    /// <param name="addon">The addon that owns the nodes.</param>
-    /// <param name="parent">The node the prints are attached to.</param>
+    /// <param name="trail">The trail to render.</param>
+    /// <param name="addon">The addon containing the trail.</param>
+    /// <param name="parent">The parent node of the pawprints.</param>
     /// <param name="previousSiblingNode">
-    /// If not null, new nodes are inserted after this sibling; otherwise at
-    /// the start of the parent's child chain.
+    /// The sibling to insert after, or null to insert at the start
+    /// of the parent's child chain.
     /// </param>
-    /// <param name="clipToRadius">Hide prints farther than <paramref name="radius"/> from the center.</param>
-    /// <param name="center">Screen position of the player, in the parent's local space.</param>
-    /// <param name="playerPosition">The player's world position.</param>
-    /// <param name="factor">Scale from world units to UI pixels.</param>
-    /// <param name="rotation">Rotation (radians) applied to every print's offset and image.</param>
-    /// <param name="size">Final on-screen size of each print, in UI pixels.</param>
-    /// <param name="radius">Maximum distance from the center, if clipping.</param>
+    /// <param name="clipToRadius">Whether to apply circular clipping.</param>
+    /// <param name="center">Player position in the parent's local coordinate space.</param>
+    /// <param name="playerPosition">Player position in world coordinates.</param>
+    /// <param name="factor">Conversion factor from world units to UI units.</param>
+    /// <param name="rotation">Rotation applied to pawprints, in radians.</param>
+    /// <param name="size">Rendered pawprint size in local UI units.</param>
+    /// <param name="radius">Clipping radius in local UI units.</param>
     private void Render(
         Trail trail,
         AtkUnitBase* addon,
@@ -506,8 +453,7 @@ internal sealed unsafe class PawPrintRenderer
         float size,
         float radius)
     {
-        // If the addon instance, the parent node or the animal changed, the
-        // existing nodes are stale (wrong owner or wrong texture). Clear them
+        // If the addon instance, the parent node or the animal changed, the existing nodes are stale (wrong owner or wrong texture). Clear them
         // and start the trail over.
         if (trail.Owner != (nint)addon ||
             trail.Parent != (nint)parent ||
@@ -528,8 +474,7 @@ internal sealed unsafe class PawPrintRenderer
         activeSequences.Clear();
         expiredSequences.Clear();
 
-        // True when we linked or unlinked any node this frame. The game's
-        // cached draw list is rebuilt ONCE after all changes, not once per node.
+        // True when we linked or unlinked any node this frame. The game's cached draw list is rebuilt ONCE after all changes, not once per node.
         bool hierarchyChanged = false;
 
         foreach (var paw in tracker.PawPrints)
@@ -539,7 +484,7 @@ internal sealed unsafe class PawPrintRenderer
             // the minimap circle is hidden rather than destroyed and rebuilt.
             activeSequences.Add(paw.Sequence);
 
-            // Offset from the player in UI pixels. The world's Z axis is the
+            // Offset from the player in UI units. The world's Z axis is the
             // UI's Y axis (the map is viewed top-down).
             float worldX = (paw.Position.X - playerPosition.X) * factor;
             float worldZ = (paw.Position.Z - playerPosition.Z) * factor;
@@ -563,10 +508,8 @@ internal sealed unsafe class PawPrintRenderer
 
             if (!hasNode)
             {
-                // Fetch the texture BEFORE allocating anything. If the image is
-                // not loaded yet we skip this print with zero allocations and
-                // retry next frame. (Creating the node first would allocate and
-                // free it every frame while the texture loads.)
+                // Fetch the texture BEFORE allocating anything. If the image is not loaded yet we skip this print with zero allocations and retry next frame.
+                // Creating the node first would allocate and free it every frame while the texture loads.
                 var texture = PawPrintDesign.GetPawPrintImage(configuration.SelectedAnimal, paw.Sequence);
                 if (texture == null)
                 {
@@ -586,10 +529,8 @@ internal sealed unsafe class PawPrintRenderer
                     continue;
                 }
 
-                // Reserve a unique ID from the pool. If every ID is taken
-                // (possible only briefly, while expired nodes wait to be freed
-                // at the end of this method), skip this print and retry next
-                // frame.
+                // Reserve a unique ID from the pool. If every ID is taken (possible only briefly, while expired nodes wait to be freed
+                // at the end of this method), skip this print and retry next frame.
                 if (!TryAllocateNodeId(trail, addon, paw.Sequence, out uint nodeId))
                 {
                     DestroyImageNode(created);
@@ -631,8 +572,7 @@ internal sealed unsafe class PawPrintRenderer
 
             if (!hasNode)
             {
-                // Attach only after every property is set, so the game never
-                // sees a half-initialized node.
+                // Attach only after every property is set, so the game never sees a half-initialized node.
                 if (!AttachNode((AtkResNode*)node, parent, addon, previousSiblingNode, trail.IsAreaMap))
                 {
                     trail.UsedNodeIds.Remove(node->NodeId); // give the reserved ID back
@@ -643,8 +583,7 @@ internal sealed unsafe class PawPrintRenderer
                 trail.Nodes.Add(paw.Sequence, address);
                 hierarchyChanged = true;
 
-                // New nodes stay hidden until the next frame, which gives the
-                // game time to compute their inherited transforms.
+                // New nodes stay hidden until the next frame, which gives the game time to compute their inherited transforms.
                 continue;
             }
 
@@ -661,15 +600,14 @@ internal sealed unsafe class PawPrintRenderer
             }
         }
 
-        // Pass 1: detach expired nodes from the tree (no freeing yet).
+        // Pass 1: detach expired nodes from the tree
         foreach (int sequence in expiredSequences)
         {
             DetachNode((AtkResNode*)trail.Nodes[sequence], addon, trail.IsAreaMap);
             hierarchyChanged = true;
         }
 
-        // Rebuild the game's cached draw list once, now that every link and
-        // unlink for this frame is done and before anything is freed.
+        // Rebuild the game's cached draw list once, now that every link and unlink for this frame is done and before anything is freed.
         if (hierarchyChanged)
         {
             RefreshNodeLists(addon, parent, trail.IsAreaMap);
@@ -680,8 +618,7 @@ internal sealed unsafe class PawPrintRenderer
         {
             var expiredNode = (AtkImageNode*)trail.Nodes[sequence];
 
-            // Read the ID and release it BEFORE freeing; the node's memory is
-            // invalid afterwards.
+            // Read the ID and release it BEFORE freeing; the node's memory is invalid afterwards.
             trail.UsedNodeIds.Remove(expiredNode->NodeId);
 
             DestroyImageNode(expiredNode);
@@ -689,15 +626,8 @@ internal sealed unsafe class PawPrintRenderer
         }
     }
 
-    // ==================================================================
-    // Trail cleanup
-    // ==================================================================
-
-    /// <summary>
-    /// Detaches and frees every node in the trail, then resets it. If the
-    /// owning addon is gone or has been replaced, the nodes cannot be safely
-    /// touched, so the trail is only reset (see ClearMapOverlay for why).
-    /// </summary>
+    // Detaches and frees the trail's nodes before resetting its state.
+    // If the original addon is no longer present, only reset the state.
     private static void ClearTrail(Trail trail)
     {
         if (trail.Nodes.Count > 0)
@@ -732,7 +662,7 @@ internal sealed unsafe class PawPrintRenderer
         ResetTrailState(trail);
     }
 
-    /// <summary>Forgets all nodes and ownership. Does NOT free anything.</summary>
+    // Forgets all nodes and ownership. Does NOT free anything
     private static void ResetTrailState(Trail trail)
     {
         trail.Nodes.Clear();
@@ -742,22 +672,9 @@ internal sealed unsafe class PawPrintRenderer
         trail.Animal = null;
     }
 
-    /// <summary>
-    /// Picks a free node ID from the fixed pool. Starts at the slot matching
-    /// the print's sequence number (so IDs stay mostly stable) and moves to
-    /// the next slot, wrapping around, while the candidate is taken. An ID
-    /// counts as taken if:
-    ///  * one of our own live nodes already has it, or
-    ///  * the addon already contains a node with that ID (the game or another
-    ///    plugin).
-    /// Returns false only if every slot is taken. The caller should skip the
-    /// print and retry next frame, by which time expired nodes have been freed.
-    /// </summary>
-    /// <remarks>
-    /// The addon lookup is a safety net. If it wrongly reports "taken" we just
-    /// try the next slot, and if it wrongly reports "free" we are no worse off
-    /// than without the check, so it cannot cause harm either way.
-    /// </remarks>
+    // Searches the fixed ID pool, starting at the print's sequence-based slot.
+    // Checks for collisions with our own nodes and existing addon nodes.
+    // Returns false if no available ID can be found.
     private static bool TryAllocateNodeId(Trail trail, AtkUnitBase* addon, int sequence, out uint nodeId)
     {
         for (int attempt = 0; attempt < MaxPawNodeIds; attempt++)
@@ -826,11 +743,6 @@ internal sealed unsafe class PawPrintRenderer
         return true;
     }
 
-    /// <summary>
-    /// Unlinks a node from the tree (and, for the map, removes it from the
-    /// object list). Does NOT free it and does NOT rebuild the draw list.
-    /// The node must still be destroyed afterwards, after RefreshNodeLists.
-    /// </summary>
     private static void DetachNode(AtkResNode* node, AtkUnitBase* addon, bool isAreaMap)
     {
         Unlink(node);
@@ -841,18 +753,11 @@ internal sealed unsafe class PawPrintRenderer
         }
     }
 
-    /// <summary>
-    /// Pure pointer surgery: inserts <paramref name="node"/> into
-    /// <paramref name="parent"/>'s child chain and updates its child count.
-    /// </summary>
     private static void LinkAsChild(AtkResNode* node, AtkResNode* parent, AtkResNode* insertAfter)
     {
         node->ParentNode = parent;
 
         // Only trust insertAfter if it really is a child of this parent.
-        // Splicing next to a node from a different chain would corrupt both
-        // chains. If it does not match (for example, a game patch moved
-        // things), fall back to the safe "insert at start" case below.
         if (insertAfter != null && insertAfter->ParentNode == parent)
         {
             node->PrevSiblingNode = insertAfter;
@@ -879,8 +784,7 @@ internal sealed unsafe class PawPrintRenderer
         }
         else
         {
-            // Insert at the very start of the chain: walk back to the first
-            // sibling and put the new node in front of it.
+            // Insert at the very start of the chain: walk back to the first sibling and put the new node in front of it.
             var first = parent->ChildNode;
             while (first->PrevSiblingNode != null)
             {
@@ -895,11 +799,6 @@ internal sealed unsafe class PawPrintRenderer
         AddChildCount(parent);
     }
 
-    /// <summary>
-    /// Pure pointer surgery: removes <paramref name="node"/> from whatever
-    /// child chain it is in, repairs its neighbors and the parent, and clears
-    /// the node's own links. Safe to call on a node that is not linked.
-    /// </summary>
     private static void Unlink(AtkResNode* node)
     {
         var parent = node->ParentNode;
@@ -933,11 +832,6 @@ internal sealed unsafe class PawPrintRenderer
         node->NextSiblingNode = null;
     }
 
-    // One rule for ChildCount, used by every attach and detach path:
-    // component nodes keep their children in the component's own manager, so
-    // their ChildCount is not ours to change. Other parents are adjusted, and
-    // the count never goes below zero (it is unsigned, so 0 - 1 would wrap to
-    // 65535).
     private static void AddChildCount(AtkResNode* parent)
     {
         if (parent->GetNodeType() == NodeType.Component)
@@ -961,11 +855,7 @@ internal sealed unsafe class PawPrintRenderer
         }
     }
 
-    /// <summary>
-    /// Rebuilds the game's cached draw list after the tree changed. Full-map
-    /// nodes also refresh the collision list; minimap nodes also refresh the
-    /// enclosing component's draw list when the parent's parent is a component.
-    /// </summary>
+    // Rebuilds the game's cached draw list after the tree changed.
     private static void RefreshNodeLists(AtkUnitBase* addon, AtkResNode* parent, bool isAreaMap)
     {
         addon->UldManager.UpdateDrawNodeList();
@@ -988,16 +878,8 @@ internal sealed unsafe class PawPrintRenderer
         }
     }
 
-    // ==================================================================
-    // Addon object list (full-map nodes only)
-    // ==================================================================
-
-    /// <summary>
-    /// Adds a node to the addon's object list, growing the game's array by
-    /// one. Returns true if the node is in the list afterwards (including
-    /// "already there"). If allocation fails, the original list is left
-    /// untouched and false is returned.
-    /// </summary>
+    // Adds a node to the addon's object list, growing the game's array by one. Returns true if the node is in the list afterwards
+    // If allocation fails, the original list is left untouched and false is returned.
     private static bool RegisterInObjectList(AtkUnitBase* addon, AtkResNode* node)
     {
         var objects = addon->UldManager.Objects;
@@ -1021,8 +903,7 @@ internal sealed unsafe class PawPrintRenderer
 
         var newSize = oldSize + 1;
 
-        // Realloc preserves the existing entries. The 16-byte alignment
-        // matches what the game's own array uses.
+        // Realloc preserves the existing entries.
         var newBuffer = (AtkResNode**)uiMemorySpace->AlignedRealloc(
             objects->NodeList,
             (ulong)sizeof(nint) * (uint)newSize,
@@ -1042,13 +923,7 @@ internal sealed unsafe class PawPrintRenderer
         return true;
     }
 
-    /// <summary>
-    /// Removes a node from the addon's object list by shifting later entries
-    /// down one slot. The game's array is never reallocated or freed here.
-    /// (It is game-owned memory, so mixing in a different allocator or
-    /// alignment risks corrupting its heap.) The array simply ends up one
-    /// element shorter than its capacity, which is harmless.
-    /// </summary>
+    // Removes a node from the addon's object list by shifting later entries down one slot. The game's array is never reallocated or freed here.
     private static void UnregisterFromObjectList(AtkUnitBase* addon, AtkResNode* node)
     {
         var objects = addon->UldManager.Objects;
@@ -1078,24 +953,15 @@ internal sealed unsafe class PawPrintRenderer
         }
     }
 
-    // ==================================================================
-    // Paw print image nodes: create, load texture, destroy
-    // ==================================================================
-
-    /// <summary>
-    /// Allocates a paw print image node plus the three supporting structures
-    /// it needs. These are all unmanaged allocations from the game's UI
-    /// memory space; the C# garbage collector does not reclaim them. Free
-    /// with <see cref="DestroyImageNode"/>. Returns null (with nothing leaked)
-    /// if any allocation fails.
-    ///
-    /// The structures form a chain:
-    ///   AtkImageNode -> AtkUldPartsList -> AtkUldPart -> AtkUldAsset (holds the texture)
-    ///  * Image node: the visible UI element (position, size, rotation, color).
-    ///  * Parts list: the set of texture regions the image can display.
-    ///  * Part: one rectangle within a texture, plus a pointer to its asset.
-    ///  * Asset: owns the AtkTexture wrapper that references the real texture.
-    /// </summary>
+    // Allocates an image node and its supporting structures in the game's
+    // UI memory space. These allocations must be freed by DestroyImageNode.
+    //
+    // AtkImageNode
+    //   -> AtkUldPartsList (collection of texture regions)
+    //     -> AtkUldPart (individual texture region)
+    //       -> AtkUldAsset (contains the native texture wrapper)
+    //
+    // If an allocation fails, free any allocations that succeeded.
     private static AtkImageNode* CreateImageNode()
     {
         var uiMemorySpace = IMemorySpace.GetUISpace();
@@ -1114,8 +980,7 @@ internal sealed unsafe class PawPrintRenderer
         var part = uiMemorySpace->Malloc<AtkUldPart>();
         var asset = uiMemorySpace->Malloc<AtkUldAsset>();
 
-        // All-or-nothing: if any allocation failed, free the ones that
-        // succeeded (null pointers are skipped) and the node itself.
+        // All-or-nothing: if any allocation failed, free the ones that succeeded (null pointers are skipped) and the node itself.
         if (partsList == null || part == null || asset == null)
         {
             if (asset != null)
@@ -1137,8 +1002,7 @@ internal sealed unsafe class PawPrintRenderer
             return null;
         }
 
-        // Malloc returns raw, uninitialized bytes. Zero them first so no
-        // field holds garbage that could be mistaken for a valid pointer.
+        // Malloc returns raw, uninitialized bytes. Zero them first so no field holds garbage that could be mistaken for a valid pointer.
         *partsList = default;
         *part = default;
         *asset = default;
@@ -1148,16 +1012,14 @@ internal sealed unsafe class PawPrintRenderer
         // Construct the embedded texture wrapper before a kernel texture is assigned to it.
         asset->AtkTexture.Ctor();
 
-        // Describe the texture region. The real PNG size replaces these
-        // placeholder values in LoadPawPrintTexture.
+        // Describe the texture region. The real PNG size replaces these placeholder values in LoadPawPrintTexture.
         part->U = 0;
         part->V = 0;
         part->Width = PlaceholderTextureSize;
         part->Height = PlaceholderTextureSize;
         part->UldAsset = asset;
 
-        // Link: parts list -> part, then image node -> parts list.
-        // PartId 0 selects the only part in the list.
+        // Link: parts list -> part, then image node -> parts list. PartId 0 selects the only part in the list.
         partsList->Id = 0;
         partsList->PartCount = 1;
         partsList->Parts = part;
@@ -1172,11 +1034,8 @@ internal sealed unsafe class PawPrintRenderer
         return imageNode;
     }
 
-    /// <summary>
-    /// Converts a Dalamud texture into a native game texture and plugs it into
-    /// the asset that belongs to this image node. Returns false on failure,
-    /// in which case the caller still owns (and must destroy) the node.
-    /// </summary>
+    // Acquires a native texture reference and assigns it to the image node's
+    // asset. The caller must destroy the image node if loading fails.
     private static bool LoadPawPrintTexture(AtkImageNode* imageNode, IDalamudTextureWrap image)
     {
         if (imageNode == null || imageNode->PartsList == null)
@@ -1220,12 +1079,8 @@ internal sealed unsafe class PawPrintRenderer
         return true;
     }
 
-    /// <summary>
-    /// Frees a node made by <see cref="CreateImageNode"/> together with its
-    /// supporting allocations. The node MUST already be detached from the
-    /// tree (and the draw list refreshed), or the game can follow a dangling
-    /// pointer into freed memory.
-    /// </summary>
+    // Releases the texture reference and frees the image node and its supporting allocations.
+    // If previously attached, the node must be detached and the relevant draw lists refreshed before destruction.
     private static void DestroyImageNode(AtkImageNode* imageNode)
     {
         if (imageNode == null)

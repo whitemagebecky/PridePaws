@@ -37,11 +37,11 @@ internal static class PawPrintDesign
         }
     };
 
-    // Converts an 8-bit RGB color into a float. (0-255) -> (0-1)
+    // Normalizes RGB color channels from 0-255 to 0-1.
     private static Vector3 Rgb(float red, float green, float blue) =>
         new Vector3(red, green, blue) / 255f;
 
-    // Pride flag palettes. One color per stripe
+    // Pride flag palettes.
     internal static readonly Dictionary<string, Vector3[]> PrideColors = new()
     {
         [DefaultPalette] = new Vector3[] 
@@ -131,7 +131,7 @@ internal static class PawPrintDesign
         }
     };
 
-    // Returns the palette for the given key
+    // Returns the requested palette or the default if missing or empty.
     internal static Vector3[] GetPalette(string paletteName)
     {
         if (PrideColors.TryGetValue(paletteName, out var palette) && palette.Length > 0)
@@ -142,7 +142,9 @@ internal static class PawPrintDesign
         return PrideColors[DefaultPalette];
     }
 
-    // Returns the Dalamud texture for the given animal and print number or null
+    // Selects the animal's image based on the print sequence.
+    // Falls back to the default animal if missing or empty.
+    // Returns null if the texture is not available.
     internal static IDalamudTextureWrap? GetPawPrintImage(string animal, int sequence)
     {
         if (!PawPrintPaths.TryGetValue(animal, out var paths) || paths.Length == 0)
